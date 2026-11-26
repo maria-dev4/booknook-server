@@ -13,6 +13,33 @@ app.use(express.json());
 const client = new MongoClient(process.env.MONGODB_URI);
 let books;
 let borrows;
+let connection;
+
+const connectDB = () => {
+  if (!connection) {
+    connection = client
+      .connect()
+      .then(() => {
+        const db = client.db("booknook");
+        books = db.collection("books");
+        borrows = db.collection("borrows");
+      })
+      .catch((error) => {
+        connection = null;
+        throw error;
+      });
+  }
+  return connection;
+};
+
+app.use(async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch {
+    res.status(500).send({ message: "Database connection failed" });
+  }
+});
 
 const verifyToken = (req, res, next) => {
   const header = req.headers.authorization;
@@ -190,12 +217,8 @@ app.delete("/borrows/:id", verifyToken, async (req, res) => {
   res.send({ message: "Book returned" });
 });
 
-const start = async () => {
-  await client.connect();
-  const db = client.db("booknook");
-  books = db.collection("books");
-  borrows = db.collection("borrows");
+if (!process.env.VERCEL) {
   app.listen(port, () => console.log(`Server running on port ${port}`));
-};
+}
 
-start();
+export default app;
